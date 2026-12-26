@@ -57,7 +57,13 @@ input[type=range]:disabled{opacity:.5}
 .set{display:flex;gap:.8vw;justify-content:center;align-items:center;font-size:1.7vw;flex-wrap:wrap}
 .board{display:grid;grid-template-columns:repeat(4,1fr);gap:.8vw;overflow:auto;min-height:0}
 .col{border:.2vw solid;border-radius:1vw;padding:.5vw;display:flex;flex-direction:column;gap:.3vw;text-align:center;font-size:1.6vw;font-weight:600;align-content:start}
-.col .nm{background:#222c55;border-radius:2vw;font-size:1.35vw;padding:.1vw .6vw;font-weight:400}
+.col .pl{display:flex;gap:.25vw;align-items:stretch}.col .nm{flex:1;min-width:0;overflow-wrap:anywhere;background:#222c55;border-radius:2vw;font-size:1.35vw;padding:.1vw .6vw;font-weight:400}
+.kick{background:#7f1d1d;border-radius:2vw;font-size:1.2vw;padding:0 .7vw;flex:none}
+#people{position:fixed;inset:0;background:#000c;z-index:5;display:flex;align-items:center;justify-content:center}
+#people .box{background:var(--card);border-radius:1.2vw;padding:1.5vw;width:80vw;max-height:88vh;display:flex;flex-direction:column;gap:1vw;font-size:1.8vw}
+#people .list{display:grid;grid-template-columns:repeat(4,1fr);gap:.6vw;overflow:auto;min-height:0;align-content:start}
+#people .it{display:flex;justify-content:space-between;align-items:center;gap:.5vw;background:#222c55;border-radius:.8vw;padding:.3vw .5vw .3vw 1vw;font-size:1.5vw;border-left:.5vw solid;overflow-wrap:anywhere}
+#people .kick{padding:.4vw .8vw}
 .col .th{background:none;font-size:1.7vw;font-weight:800;overflow-wrap:anywhere}
 .turns{display:grid;gap:.6vw;width:84vw;margin:0 auto}
 .turn{display:grid;grid-template-columns:18vw 1fr 14vw;gap:1.2vw;align-items:center;background:var(--card);border-radius:1vw;padding:.5vw 1.2vw;font-size:2vw;border-left:.8vw solid}
@@ -88,7 +94,7 @@ input[type=range]:disabled{opacity:.5}
 <script>
 'use strict';
 /* ================= CONFIG (แก้คู่ขั้วและเวลาได้ที่นี่) ================= */
-const VERSION='v1';
+const VERSION='v2';
 const SB_URL='https://albvytarofqtxbtdjhlx.supabase.co';
 const SB_KEY='sb_publishable_c4iHi3ZRxbscY2YFJUUWAw_Je59_knw';
 const CLUE_MS=75000, GUESS_MS=45000, REVEAL_MS=10000, EXTRA_MS=30000, DEF_ROUNDS=5;
@@ -188,7 +194,7 @@ async function hostStart(){
   if(!room&&!await newRoom())return hostFail();
   subscribe();await pull();renderHost();
   setInterval(pull,2000);setInterval(tick,200);
-  addEventListener('keydown',e=>{if(!e.repeat&&['Space','Enter','ArrowRight','PageDown'].includes(e.code)){e.preventDefault();next()}});
+  addEventListener('keydown',e=>{if(!e.repeat&&!$('#people')&&['Space','Enter','ArrowRight','PageDown'].includes(e.code)){e.preventDefault();next()}});
 }
 function hostFail(){$('#app').innerHTML=`<div class="h"><div class="main"><h1>ต่อฐานข้อมูลไม่ได้</h1><div class="sub">ตรวจอินเทอร์เน็ตแล้วรีเฟรชหน้านี้</div></div><div class="ctl"><span style="margin-right:auto">${VERSION}</span><button onclick="location.reload()">ลองใหม่</button><button onclick="ls('wave_host',null);location.reload()">🆕 ห้องใหม่</button></div></div>`}
 async function newRoom(){
@@ -334,7 +340,7 @@ async function advance(){
   switch(S.step){
     case 'lobby':return start();
     case 'intro':return startClue(0);
-    case 'clue':return startGuess();
+    case 'clue':return S.turns.length?startGuess():showScores();
     case 'guess':return reveal(0);
     case 'reveal':return S.idx+1<S.turns.length?reveal(S.idx+1):showScores();
     case 'scores':return S.r+1<S.rounds?startClue(S.r+1):push({step:'final',phase:'final'});
@@ -399,7 +405,7 @@ function frame(inner){
   <div class="main">${inner}</div>
   <div class="ctl"><span style="margin-right:auto">${VERSION}</span>
   ${s==='clue'?'<button onclick="this.blur();changeSpec()">🎲 เปลี่ยนคู่ขั้ว</button>':''}${s==='clue'||s==='guess'?'<button onclick="this.blur();moreTime()">⏱ +30 วิ</button>':''}${s==='reveal'?`<button onclick="this.blur();paused=!paused;renderHost()">${paused?'▶ เล่นต่อ':'⏸ หยุดดู'}</button>`:''}
-  <button onclick="this.blur();replay()">🔁 เล่นอีกรอบ (ผู้เล่นเดิม)</button><button onclick="this.blur();freshRoom()">🆕 ห้องใหม่</button><button onclick="this.blur();next()">ถัดไป ▶</button></div></div>`;
+  <button onclick="this.blur();openPeople()">👥 เอาคนออก</button><button onclick="this.blur();replay()">🔁 เล่นอีกรอบ (ผู้เล่นเดิม)</button><button onclick="this.blur();freshRoom()">🆕 ห้องใหม่</button><button onclick="this.blur();next()">ถัดไป ▶</button></div></div>`;
 }
 function renderHost(){
   const el=$('#app'),s=S.step;
@@ -441,11 +447,11 @@ function lobbyView(el){
   const mins=Math.round(roundsOf()*(100+12*nTeams())/60);
   shown='';el.innerHTML=frame(`<div class="lobby"><div class="codebox"><div class="sub">สแกนเพื่อเข้าเล่น</div><div id="qr"></div><div class="sub">หรือใส่รหัสห้อง</div><div class="code">${room}</div><div class="sub" style="font-size:1.1vw;overflow-wrap:anywhere">${esc(url)}</div></div>
    <div class="lright"><div class="set"><span>จำนวนทีม</span><button class="mini" onclick="setTeams(-1)">−</button><b>${nTeams()}</b><button class="mini" onclick="setTeams(1)">+</button><span style="margin-left:2vw">จำนวนรอบ</span><button class="mini" onclick="setRounds()">${roundsOf()} รอบ</button><span class="mute" style="font-size:1.3vw">ประมาณ ${mins} นาที</span></div>
-   <div class="sub" style="font-size:1.3vw">แตะชื่อทีมเพื่อเปลี่ยนชื่อ · แตะชื่อผู้เล่นเพื่อย้ายทีม</div><div class="board" id="board">${board()}</div></div></div>`);
+   <div class="sub" style="font-size:1.3vw">แตะชื่อทีมเพื่อเปลี่ยนชื่อ · แตะชื่อผู้เล่นเพื่อย้ายทีม · กด ✕ เพื่อเอาออก</div><div class="board" id="board">${board()}</div></div></div>`);
   if(window.QRCode)new QRCode($('#qr'),{text:url,width:600,height:600});
 }
 function board(){
-  const chip=p=>`<button class="nm" onclick="movePlayer('${p.id}')">${esc(p.name)}</button>`;
+  const chip=p=>`<div class="pl"><button class="nm" onclick="movePlayer('${p.id}')">${esc(p.name)}</button><button class="kick" onclick="removePlayer('${p.id}')" aria-label="เอาออก">✕</button></div>`;
   const none=players.filter(p=>p.team==null||p.team>=nTeams());
   return S.teams.map((t,i)=>{const m=members(i);
     return `<div class="col" style="border-color:${TCOL[i]}"><button class="th" style="color:${TCOL[i]}" onclick="renameTeam(${i})">${esc(t)} (${m.length})</button>${m.map(chip).join('')}</div>`}).join('')
@@ -466,7 +472,44 @@ async function movePlayer(id){
   const team=p.team==null?0:(p.team+1)%nTeams();
   p.team=team;updateHost();await sb.from('wave_players').update({team}).eq('id',id);
 }
+/* ---------- เอาผู้เล่นออกจากห้อง ---------- */
+function peopleList(){
+  return players.map(p=>`<div class="it" style="border-color:${TCOL[p.team]||'#777'}"><span>${esc(p.name)}</span><button class="kick" onclick="removePlayer('${p.id}')">✕ เอาออก</button></div>`).join('')||'<span class="mute">ยังไม่มีผู้เล่น</span>';
+}
+function openPeople(){
+  if($('#people'))return;
+  const d=document.createElement('div');d.id='people';
+  d.innerHTML=`<div class="box"><div>เอาผู้เล่นออกจากห้อง <span class="mute">(คะแนนของคนนั้นจะถูกลบด้วย · เกมยังเดินต่อ)</span></div><div class="list">${peopleList()}</div><button class="mini" onclick="this.closest('#people').remove()">ปิด</button></div>`;
+  document.body.appendChild(d);
+}
+async function removePlayer(id){
+  const p=players.find(x=>x.id===id);if(!p)return;
+  if(!confirm(`เอา “${p.name}” ออกจากห้อง?`))return;
+  while(busy)await new Promise(r=>setTimeout(r,100));
+  await locked(async()=>{
+    const d=await sb.from('wave_players').delete().eq('id',id).eq('room_code',room);
+    if(d.error)return toast('เอาออกไม่สำเร็จ ลองอีกครั้ง');
+    players=players.filter(x=>x.id!==id);ANS=ANS.filter(a=>a.player_id!==id);
+    await loadPlayers();
+    if(S.step==='clue'){
+      /* คนใบ้ถูกเอาออก: เลือกคนใหม่ ถ้าทีมเหลือไม่ถึง 2 คนให้ข้ามทีมนั้นในรอบนี้ */
+      const gave={...S.gave};
+      const turns=S.turns.filter(t=>members(t.team).length>=2).map(t=>{
+        if(t.giver!==id)return t;
+        const giver=pickGiver(t.team,gave);gave[giver]=(gave[giver]||0)+1;
+        return {...t,giver};
+      });
+      await push({turns,gave});
+    }else if(S.step==='scores'||S.step==='final'){
+      const totals=await loadTotals();if(totals)S.totals=totals;
+      await push({totals:S.totals,...standings()});
+    }
+    renderHost();
+  });
+  const l=$('#people .list');if(l)l.innerHTML=peopleList();
+}
 function updateHost(){
+  const l=$('#people .list');if(l){const h=peopleList();if(h!==l.dataset.h){l.innerHTML=h;l.dataset.h=h}}
   document.querySelectorAll('.pn').forEach(e=>e.textContent=players.length);
   const b=$('#board');if(b){const h=board();if(h!==shown){b.innerHTML=h;shown=h}}
   const t=$('#turns');if(t&&(S.step==='clue'||S.step==='guess')){const h=turnRows();if(h!==t.dataset.h){t.innerHTML=h;t.dataset.h=h}}
@@ -488,7 +531,7 @@ function finalView(el){
 }
 
 /* ================= มือถือ ================= */
-let me=null,curKey='',loop=null,t0=0,stepKey='',mine={},saving=Promise.resolve();
+let me=null,pollT=null,channel=null,curKey='',loop=null,t0=0,stepKey='',mine={},saving=Promise.resolve();
 async function playerStart(){
   const want=new URLSearchParams(location.search).get('r');
   const saved=ls('wave_me');
@@ -526,22 +569,30 @@ async function join(){
   await enter();
 }
 async function enter(){
-  const ch=sb.channel('wave-p-'+me.id);
+  const ch=channel=sb.channel('wave-p-'+me.id);
   ch.on('postgres_changes',{event:'*',schema:'public',table:'wave_rooms',filter:'code=eq.'+room},p=>apply(p.new.state));
-  ch.on('postgres_changes',{event:'UPDATE',schema:'public',table:'wave_players',filter:'id=eq.'+me.id},p=>{me=p.new;if(S)render()});
+  ch.on('postgres_changes',{event:'UPDATE',schema:'public',table:'wave_players',filter:'id=eq.'+me.id},p=>{if(!me)return;me=p.new;if(S)render()});
   ch.subscribe();
-  await poll();setInterval(poll,2000);
-  wake();document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();poll()}});
+  await poll();if(me)pollT=setInterval(poll,2000);
+  wake();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me){wake();poll()}});
 }
 async function wake(){try{await navigator.wakeLock?.request('screen')}catch(e){}}
 async function poll(){
   const [a,b]=await Promise.all([sb.from('wave_rooms').select('state').eq('code',room).maybeSingle(),sb.from('wave_players').select('*').eq('id',me.id).maybeSingle()]);
+  if(!me)return;
+  if(!b.error&&!b.data)return removed();
   if(b.data)me=b.data;
   if(a.data)apply(a.data.state);else if(S)render();
 }
+/* พิธีกรเอาเราออก: ล้างความจำ กลับไปหน้าเข้าห้อง */
+function removed(){
+  clearInterval(pollT);clearInterval(loop);sb.removeChannel(channel);
+  me=null;S=null;curKey='';stepKey='';lastSeq=0;ls('wave_me',null);
+  joinView('คุณถูกนำออกจากห้องแล้ว');
+}
 let lastSeq=0;
 function apply(st){
-  if(!st||st.seq<lastSeq)return;
+  if(!me||!st||st.seq<lastSeq)return;
   lastSeq=st.seq;S=st;render();
 }
 const myTurn=()=>(S.turns||[]).find(t=>t.team===me.team);
